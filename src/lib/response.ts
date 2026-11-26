@@ -48,6 +48,8 @@ export interface UserModel {
     username?: string
     phone?: string
     email?: string
+    address?: string // 에스크로 배송시작 시 수령인 주소
+    zipcode?: string // 에스크로 배송시작 시 수령인 우편번호
 }
 
 export interface CompanyModel {
@@ -107,6 +109,7 @@ export interface BankData {
     cash_receipt_type?: string
     cash_receipt_no?: string
     receipt_url?: string
+    cash_receipt_url?: string
 }
 
 export interface EscrowData {
@@ -173,6 +176,7 @@ export interface AuthenticateData {
     name?: string
     phone?: string
     unique?: string
+    di?: string
     birth?: Date
     gender?: number
     foreigner?: number
@@ -193,8 +197,8 @@ export interface SubscriptionBillingRequestParameters {
     card_expire_month: string
     price?: number
     tax_free?: number
-    extra: ExtraModel
-    user: UserModel
+    extra?: ExtraModel
+    user?: UserModel
     metadata?: object
 }
 
@@ -215,8 +219,8 @@ export interface SubscriptionBillingTransferRequestParameters {
 
     price?: number
     tax_free?: number
-    extra: ExtraModel
-    user: UserModel
+    extra?: ExtraModel
+    user?: UserModel
     metadata?: object
 }
 
@@ -296,7 +300,7 @@ export interface SubscribePaymentReserveParameters {
     price: number
     tax_free?: number
     order_id: string
-    reserve_execute_at: Date
+    reserve_execute_at: Date | string // 문자열은 '2025-02-01T09:00:00+09:00' 처럼 시간대를 붙인다
     user?: UserModel
     items?: ItemModel
     metadata?: any

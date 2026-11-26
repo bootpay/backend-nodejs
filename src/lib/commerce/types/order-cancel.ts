@@ -27,6 +27,12 @@ export interface RequestCancelParameter {
     cancel_reason?: string
     cancel_type?: number
     refund_price?: number
+    cancel_id?: string
+    cancel_price?: number
+    cancel_tax_free_price?: number
+    cancel_message?: string
+    /** 취소 요청자 이름 — 회원 지정 요청에서는 서버가 '구매자' 로 고정한다 */
+    cancel_requester?: string
 }
 
 export interface OrderCancelParams {

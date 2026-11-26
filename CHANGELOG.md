@@ -1,3 +1,25 @@
+### 2.17.0
+
+#### 청구서 발송 타입 상수를 서버 값에 맞춤 (동작 변경)
+
+- 알림톡 1 · 문자 2 로 고쳤다. 이전에는 `INVOICE_SEND_TYPE_SMS = 1` · `INVOICE_SEND_TYPE_KAKAO = 2` 로 뒤바뀌어 SMS 를 고르면 알림톡이 나갔다.
+- `INVOICE_SEND_TYPE_PUSH`(4) 는 청구서 발송에 쓰이지 않아(서버가 무시) deprecated.
+
+#### `checkExist` · `userJoinCheck` · `uidExist` 반환 타입을 `{ exist }` 로 맞춤
+
+- 서버는 `exist` 를 돌려준다. 타입이 `exists` 라 TS 에서 값이 undefined 로 읽혔다.
+
+#### TypeScript 타입을 서버에 맞춤 (런타임 동작 변경 없음)
+
+- `requestSubscribeBillingKey` · `requestSubscribeAutomaticTransferBillingKey` 의 `extra` · `user` 를 선택으로 바꿨다 — 서버도 선택이다.
+- `subscribePaymentReserve` 의 `reserve_execute_at` 이 `Date | string` 을 받는다 (`'2025-02-01T09:00:00+09:00'`).
+- 응답 필드 추가: `AuthenticateData.di`, `BankData.cash_receipt_url`, `UserModel.address` · `zipcode` (에스크로 배송시작 `user`).
+- 커머스: `CommerceInvoice` 에 `products`(`CommerceInvoiceProduct[]`) · `use_notification` · `invoice_url`, `CommerceProduct.desc`, `RequestCancelParameter` 에 `cancel_id` · `cancel_price` · `cancel_tax_free_price` · `cancel_message` · `cancel_requester`.
+- `ProductStatusParams` 에 재고 필드 `use_stock` · `stock` · `use_stock_safe` · `stock_safe` · `use_option_stock` 추가 — 서버 `PUT /v1/products/:id/status` 가 읽는다. 「재고는 update 로」 안내를 정정했다.
+  ⚠️ stock · stock_safe 를 보내지 않으면 서버가 0 으로 저장한다(서버 수정 전) — 상태만 바꿀 때도 현재 재고를 함께 보낸다.
+- 주문 · 구독 `status` 가 enum 문자열도 받는다: `CommerceOrder.status` · `CommerceOrderSubscription.status` 는 `number | string`(응답이 `'payment_completed'` 같은 문자열로 온다), `OrderListParams.status` · `payment_status` 는 `Array<number | string>`, `OrderSubscriptionListParams.status` 는 `number | string`.
+  ⚠️ 응답 `status` 를 `number` 변수에 바로 대입하던 TS 코드는 컴파일 오류가 난다 — 값은 예전에도 문자열이었다.
+
 ### 2.16.0
 
 > **TypeScript 사용자** — 응답 타입을 실제 서버 본문에 맞췄다(목록은 `res.list` · `res.count`). 예전 선언으로 짠 코드(`res.success` · `res.data.items` 등)도

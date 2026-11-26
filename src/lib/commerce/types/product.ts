@@ -13,6 +13,8 @@ export interface CommerceProduct {
     ex_uid?: string
 
     name?: string
+    /** 상품 설명 — 서버가 생성·수정에서 읽는 키 */
+    desc?: string
     description?: string
     images?: string[]
     type?: number
@@ -171,7 +173,8 @@ export interface MallProductListParams extends ProductListParams {
 
 /**
  * 상품 판매/노출 상태 변경 파라미터 (PUT /v1/products/{product_id}/status)
- * 서버 _status_params 기준. ⚠️ 재고(stock)는 여기가 아니라 update 로 바꾼다.
+ * 서버 _status_params 기준. 재고 필드도 여기서 바꾼다.
+ * ⚠️ stock · stock_safe 를 보내지 않으면 서버가 0 으로 저장한다(서버 수정 전) — 상태만 바꿀 때도 현재 재고를 함께 보낸다.
  */
 export interface ProductStatusParams {
     product_id: string
@@ -186,6 +189,11 @@ export interface ProductStatusParams {
     use_sale_period?: boolean
     sale_start_at?: string
     sale_end_at?: string
+    use_stock?: boolean
+    stock?: number
+    use_stock_safe?: boolean
+    stock_safe?: number
+    use_option_stock?: boolean
     /** 미지정시 자동 생성 (Idempotency-Key 헤더로 전송, body 에는 포함되지 않는다) */
     idempotency_key?: string
     [extra: string]: unknown

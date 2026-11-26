@@ -163,7 +163,8 @@ export class ProductModule {
     /**
      * 상품 판매/노출 상태 변경
      * PUT /v1/products/{product_id}/status
-     * ⚠️ 재고(stock)는 여기가 아니라 update 로 바꾼다.
+     * 재고(use_stock · stock · use_stock_safe · stock_safe · use_option_stock)도 여기서 바꾼다.
+     * ⚠️ stock · stock_safe 를 보내지 않으면 서버가 0 으로 저장한다(서버 수정 전) — 상태만 바꿀 때도 현재 재고를 함께 보낸다.
      * @param params 상태 변경 파라미터
      */
     async status(params: ProductStatusParams): Promise<BootpayCommerceResponse<CommerceProduct>> {

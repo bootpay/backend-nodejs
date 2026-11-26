@@ -25,7 +25,8 @@ export interface CommerceOrder {
     user_id?: string
     seller_id?: string
     project_id?: string
-    status?: number
+    /** 응답은 enum 문자열로 온다 (예: 'payment_completed') */
+    status?: number | string
     currency?: number
     is_subscription?: boolean
     is_leaf?: boolean
@@ -107,8 +108,10 @@ export interface CommerceOrderCancellationRequestHistory {
 export interface OrderListParams extends ListParams {
     user_id?: string
     user_group_id?: string
-    status?: number[]
-    payment_status?: number[]
+    /** 숫자 또는 enum 문자열 */
+    status?: Array<number | string>
+    /** 숫자 또는 receipt_ready · receipt_success · receipt_fail · receipt_cancelled */
+    payment_status?: Array<number | string>
     cs_type?: string
     search_date_from?: string
     search_date_to?: string

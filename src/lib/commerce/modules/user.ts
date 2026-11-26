@@ -40,12 +40,12 @@ export class UserModule {
 
     /**
      * 중복 체크
-     * @param key 체크할 필드 (login_id, phone, email 등)
+     * @param key 체크 종류 (email-exist, id-exist, phone-exist, uid-exist, group-business-number-exist)
      * @param value 체크할 값
      */
-    async checkExist(key: string, value: string): Promise<BootpayCommerceResponse<{ exists: boolean }>> {
+    async checkExist(key: string, value: string): Promise<BootpayCommerceResponse<{ exist: boolean }>> {
         const encodedValue = encodeURIComponent(value)
-        return this.bootpay.get<{ exists: boolean }>(`users/join/${key}?pk=${encodedValue}`, {
+        return this.bootpay.get<{ exist: boolean }>(`users/join/${key}?pk=${encodedValue}`, {
             headers: { 'BOOTPAY-ROLE': 'user' }
         })
     }
@@ -165,8 +165,8 @@ export class UserModule {
         type: MallUserJoinCheckType | string,
         pk: string,
         idempotencyKey?: string
-    ): Promise<BootpayCommerceResponse<{ exists: boolean }>> {
-        return this.bootpay.get<{ exists: boolean }>(`users/join/${type}?pk=${encodeURIComponent(pk)}`, {
+    ): Promise<BootpayCommerceResponse<{ exist: boolean }>> {
+        return this.bootpay.get<{ exist: boolean }>(`users/join/${type}?pk=${encodeURIComponent(pk)}`, {
             headers: this.mallHeaders(undefined, idempotencyKey)
         })
     }
@@ -178,8 +178,8 @@ export class UserModule {
      * @param uid 중복 확인할 외부 uid
      * @param idempotencyKey 미지정시 자동 생성
      */
-    async uidExist(uid: string, idempotencyKey?: string): Promise<BootpayCommerceResponse<{ exists: boolean }>> {
-        return this.bootpay.get<{ exists: boolean }>(`users/join/uid-exist?pk=${encodeURIComponent(uid)}`, {
+    async uidExist(uid: string, idempotencyKey?: string): Promise<BootpayCommerceResponse<{ exist: boolean }>> {
+        return this.bootpay.get<{ exist: boolean }>(`users/join/uid-exist?pk=${encodeURIComponent(uid)}`, {
             headers: { ...this.mallHeaders(undefined, idempotencyKey), 'BOOTPAY-ROLE': 'user' }
         })
     }

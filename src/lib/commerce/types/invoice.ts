@@ -1,9 +1,10 @@
 import { ListParams } from './common'
 
-// Constants
-export const INVOICE_SEND_TYPE_SMS = 1
-export const INVOICE_SEND_TYPE_KAKAO = 2
+// Constants — 서버 기준 1 알림톡 · 2 문자 · 3 이메일
+export const INVOICE_SEND_TYPE_KAKAO = 1
+export const INVOICE_SEND_TYPE_SMS = 2
 export const INVOICE_SEND_TYPE_EMAIL = 3
+/** @deprecated 청구서 발송에 4 는 쓰이지 않는다(서버가 무시한다) */
 export const INVOICE_SEND_TYPE_PUSH = 4
 
 export interface CommerceInvoice {
@@ -82,6 +83,21 @@ export interface CommerceInvoice {
 
     invoice_items?: CommerceInvoiceItem[]
     selected_users?: string[]
+
+    /** 생성 요청 — 등록 상품으로 청구서 항목을 채운다 */
+    products?: CommerceInvoiceProduct[]
+    /** 생성 요청 — true 면 생성과 함께 구매자에게 알림을 보낸다 */
+    use_notification?: boolean
+    /** 응답 — 구매자 결제 링크 */
+    invoice_url?: string
+}
+
+export interface CommerceInvoiceProduct {
+    product_id: string
+    product_option_id?: string
+    quantity: number
+    /** 구독 상품의 구독 기간(회차) */
+    duration?: number
 }
 
 export interface CommerceInvoiceItem {

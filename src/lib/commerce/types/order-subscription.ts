@@ -47,7 +47,8 @@ export interface CommerceOrderSubscription {
 
     renewal_status?: number
     cancel_status?: number
-    status?: number
+    /** 응답은 enum 문자열로 온다 (예: 'subscribing') */
+    status?: number | string
     cancel_at?: string
 }
 
@@ -64,7 +65,8 @@ export interface OrderSubscriptionListParams extends ListParams {
     request_type?: string
     user_group_id?: string
     user_id?: string
-    status?: number
+    /** 숫자 또는 enum 문자열 */
+    status?: number | string
     /** 주문번호로 구독 계약을 역조회한다 */
     order_number?: string
 }
