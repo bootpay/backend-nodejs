@@ -7,6 +7,12 @@ export interface BootpayRestApiErrorResponse<T = any> {
     message?: string
 }
 
+export interface BootpayBinaryResponse {
+    data: Buffer
+    content_type: string
+    filename?: string
+}
+
 interface BootpayEntrypoints {
     development: string
     stage: string
@@ -19,6 +25,38 @@ interface BootpayConfiguration {
     client_key?: string
     secret_key?: string
     mode?: 'development' | 'production' | 'stage'
+}
+
+// 바이너리 요청의 오류 본문(JSON 바이트)을 오류 객체로 바꾼다. 파싱에 실패하면 -100.
+function decodeBinaryError(data: any): BootpayRestApiErrorResponse {
+    if (data === undefined || data === null) return { error_code: -100, message: 'Empty error response from Bootpay Server' }
+    if (typeof data === 'object' && !(data instanceof ArrayBuffer) && !Buffer.isBuffer(data) && !ArrayBuffer.isView(data)) {
+        return data as BootpayRestApiErrorResponse
+    }
+    const text = Buffer.from(data as any).toString('utf8')
+    try {
+        const parsed = JSON.parse(text)
+        if (parsed !== null && typeof parsed === 'object') return parsed as BootpayRestApiErrorResponse
+    } catch (e) {
+        // 아래에서 -100 으로 돌려준다
+    }
+    return { error_code: -100, message: text }
+}
+
+// Content-Disposition 에서 파일명을 꺼낸다(filename* 우선).
+function dispositionFilename(disposition?: string): string | undefined {
+    if (!disposition) return undefined
+    const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(disposition)
+    if (encoded) {
+        try {
+            return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ''))
+        } catch (e) {
+            return encoded[1].trim()
+        }
+    }
+    const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/.exec(disposition)
+    if (plain) return (plain[2] !== undefined ? plain[2] : plain[1]).trim()
+    return undefined
 }
 
 export class BootpayBackendNodejsResource {
@@ -49,6 +87,10 @@ export class BootpayBackendNodejsResource {
             production:  'https://api.bootpay.co.kr/v2'
         }
         this.$http.interceptors.response.use((response: AxiosResponse): any => {
+            // 바이너리 요청(getBinary)은 헤더가 필요해 응답 전체를 넘긴다
+            if ((response.config as any)?.bootpayBinary === true) {
+                return response
+            }
             if (response.request !== undefined && response.headers !== undefined) {
                 return response.data
             } else {
@@ -57,6 +99,9 @@ export class BootpayBackendNodejsResource {
             }
         }, (error: any) => {
             if (error.response !== undefined) {
+                if (error.config?.bootpayBinary === true) {
+                    return Promise.reject(decodeBinaryError(error.response.data))
+                }
                 return Promise.reject(error.response.data as BootpayRestApiErrorResponse)
             } else {
                 return Promise.reject({
@@ -81,7 +126,7 @@ export class BootpayBackendNodejsResource {
                     }
                 }
                 config.headers['Content-Type']        = 'application/json'
-                config.headers['Accept']              = 'application/json'
+                config.headers['Accept']              = (config as any).bootpayBinary === true ? '*/*' : 'application/json'
                 config.headers['BOOTPAY-SDK-VERSION'] = this.sdkVersion
                 config.headers['BOOTPAY-API-VERSION'] = this.apiVersion
                 config.headers['BOOTPAY-SDK-TYPE']    = 301
@@ -207,6 +252,44 @@ export class BootpayBackendNodejsResource {
             this.requireAuthentication()
             const response: T = await this.$http.delete(this.entrypoints(url), config)
             return Promise.resolve(response)
+        } catch (e) {
+            return Promise.reject(e)
+        }
+    }
+
+    async patch<T = any, D = any>(url: string, data?: D, config?: AxiosRequestConfig<D>): Promise<T> {
+        try {
+            this.requireAuthentication()
+            const response: T = await this.$http.patch(this.entrypoints(url), data, config)
+            return Promise.resolve(response)
+        } catch (e) {
+            return Promise.reject(e)
+        }
+    }
+
+    /**
+     * 파일 내려받기 — 성공 본문을 바이트로 돌려준다. 실패(JSON)는 다른 요청과 같은 오류 객체로 reject 한다.
+     * @comment_by ehowlsla
+     */
+    async getBinary(url: string, config?: AxiosRequestConfig): Promise<BootpayBinaryResponse> {
+        try {
+            this.requireAuthentication()
+            const response: AxiosResponse = await this.$http.get(this.entrypoints(url), {
+                ...(config || {}),
+                responseType: 'arraybuffer',
+                bootpayBinary: true
+            } as AxiosRequestConfig)
+            const headers: any     = response.headers || {}
+            const read             = (name: string): string | undefined => typeof headers.get === 'function' ? headers.get(name) : (headers[name] ?? headers[name.toLowerCase()])
+            const contentType      = `${ read('content-type') || '' }`
+            const data             = Buffer.from(response.data || [])
+            // 2xx 라도 JSON 이면 파일이 아니라 오류다
+            if (/json/i.test(contentType)) return Promise.reject(decodeBinaryError(data))
+            return Promise.resolve({
+                data,
+                content_type: contentType,
+                filename:     dispositionFilename(read('content-disposition'))
+            })
         } catch (e) {
             return Promise.reject(e)
         }

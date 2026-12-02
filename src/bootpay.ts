@@ -1,4 +1,4 @@
-import { BootpayBackendNodejsResource } from './lib/resource'
+import { BootpayResellerResource } from './lib/reseller'
 import {
     AccessTokenResponseParameters,
     CancelPaymentParameters,
@@ -27,7 +27,7 @@ import {
     WalletPaymentResponseParameters
 } from './lib/response'
 
-class BootpayBackendNodejs extends BootpayBackendNodejsResource {
+class BootpayBackendNodejs extends BootpayResellerResource {
     constructor() {
         super()
     }
@@ -500,4 +500,5 @@ export default Bootpay
 
 export * from './lib/response'
 export * from './lib/resource'
+export * from './lib/reseller'
 export * from './bootpay-commerce'

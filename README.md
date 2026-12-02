@@ -44,6 +44,7 @@ node환경에서 작성된 어플리케이션, 프레임워크 등에서 사용�
    - [10-9. 가맹점 정보 조회](#10-9-가맹점-정보-조회)
    - [10-10. 알림톡 (카카오 알림톡)](#10-10-알림톡-카카오-알림톡)
    - [10-11. 게시판 (공지사항 · FAQ · 1:1문의 · 상품문의 · 상품평)](#10-11-게시판-공지사항--faq--11문의--상품문의--상품평)
+- [11. 마켓플레이스(리셀러) API](#11-마켓플레이스리셀러-api)
 - [Example 프로젝트](#example-프로젝트)
 - [Documentation](#documentation)
 - [기술문의](#기술문의)
@@ -1214,6 +1215,58 @@ await commerce.payout.list({ status: 'ready', sub_seller_id: 'SUB_SELLER_ID', fr
 ```
 
 더 자세한 Commerce API 사용 예제는 [test/commerce](./test/commerce) 디렉토리를 참고해주세요.
+
+## 11. 마켓플레이스(리셀러) API
+
+리셀러가 하위 가맹점 · 프로젝트 · 결제수단 · 키 · 온보딩을 관리하는 API(`/v2/reseller/...`)입니다. PG 클라이언트(`Bootpay`)에 붙어 있고,
+**리셀러 본인의 `client_key` / `secret_key`** 로 부릅니다(매 요청 Basic Auth). 하위 셀러 프로젝트의 키가 아닙니다.
+
+- 요청 본문은 넘긴 키만 보냅니다. `undefined` 는 빠지고 `null` · 빈 문자열은 그대로 갑니다 — `updateSeller` 에서 `null` 은 그 값을 비웁니다.
+- `updateResellerWebhook` 은 보낸 값으로 설정 전체를 바꿉니다. 비밀만 교체할 때도 현재 `url` · `events` 를 같이 보내세요.
+- 오류는 다른 PG 메서드처럼 `{ error_code, message }` 로 reject 됩니다.
+
+| 묶음 | 메서드 |
+|---|---|
+| 가맹점 | `createSeller` · `listSellers` · `lookupSeller` · `updateSeller` · `lookupResellerMe` · `testDestroyProvider`(개발 환경 전용) |
+| 프로젝트 | `listSellerApps` · `lookupSellerApp` · `createSellerApp` · `retrySellerAppCommerce` · `memberInvite` |
+| 결제 | `listPgs` · `listSellerAppPaymentMethods` · `updateSellerPaymentResources` · `updateSellerAppPaymentLock` |
+| 키 | `listSellerAppKeyChains` · `createSellerAppKeyChain` · `revokeSellerAppKeyChain` · `reissueSellerAppKeys` · `listKeyChainScopes` |
+| 온보딩 | `createOnboardingSession` · `listSellerOnboardings` · `submitSellerOnboarding` · `updateSellerOnboarding` · `createSellerFileGrant` · `listAgreements` · `listOnboardingDocuments` · `downloadOnboardingDocument` |
+| 웹훅 | `lookupResellerWebhook` · `updateResellerWebhook` · `lookupCommerceWebhook` · `updateCommerceWebhook` |
+| 알림톡 · 이용료 | `linkAlimtalkChannel` · `lookupResellerBilling` |
+
+```javascript
+import { Bootpay } from '@bootpay/backend-js'
+
+Bootpay.setConfiguration({
+    client_key: process.env.BOOTPAY_RESELLER_CLIENT_KEY,
+    secret_key: process.env.BOOTPAY_RESELLER_SECRET_KEY
+})
+
+// 하위 가맹점 + 기본 프로젝트 + 첫 결제수단 — 응답의 private_key · resource 원문은 로그에 남기지 마세요
+const seller = await Bootpay.createSeller({
+    primary_key: 'shop_1024',
+    company_name: '부트상점',
+    email: 'owner@example.com',
+    project: { name: '부트상점', real: '실물' },
+    resources: [{ pg: 'nicepay', method: 'card', sandbox: true }]
+})
+
+// 결제수단 갱신 (PATCH) — 같은 pg+method 의 resource 는 통째로 덮어씁니다
+await Bootpay.updateSellerPaymentResources(seller.apps[0].app_id, {
+    resources: [{ pg: 'nicepay', method: 'card', resource: { mid: 'MID', mkey: 'MKEY' } }]
+})
+
+// PG 신청서 접수 — 세 번째 인자는 Idempotency-Key 헤더
+const onboarding = await Bootpay.submitSellerOnboarding(seller.provider_id, {
+    pg_alias: 'nicepay',
+    agreements: [{ code: 'pg_terms', version: 3, agreed_at: new Date().toISOString(), ip: '203.0.113.10' }],
+    company_name: '부트상점', seller_type: 3, regist_no: '1234567890' /* ... 신청서 칸 */
+}, 'onboarding-shop_1024')
+
+// 사업자등록증 원문 — { data: Buffer, content_type, filename }
+const file = await Bootpay.downloadOnboardingDocument(seller.provider_id, onboarding.onboarding_id, 'business_license')
+```
 
 ## Example 프로젝트
 

@@ -1,3 +1,24 @@
+### Unreleased
+
+#### 마켓플레이스(리셀러) API 34종 추가
+
+- PG 클라이언트(`Bootpay`)에 `/v2/reseller/...` 메서드 34개를 붙였다 — 가맹점(`createSeller` · `listSellers` · `lookupSeller` · `updateSeller` · `lookupResellerMe` · `testDestroyProvider`),
+  프로젝트(`listSellerApps` · `lookupSellerApp` · `createSellerApp` · `retrySellerAppCommerce` · `memberInvite`), 결제(`listPgs` · `listSellerAppPaymentMethods` · `updateSellerPaymentResources` · `updateSellerAppPaymentLock`),
+  키(`listSellerAppKeyChains` · `createSellerAppKeyChain` · `revokeSellerAppKeyChain` · `reissueSellerAppKeys` · `listKeyChainScopes`),
+  온보딩(`createOnboardingSession` · `listSellerOnboardings` · `submitSellerOnboarding` · `updateSellerOnboarding` · `createSellerFileGrant` · `listAgreements` · `listOnboardingDocuments` · `downloadOnboardingDocument`),
+  웹훅(`lookupResellerWebhook` · `updateResellerWebhook` · `lookupCommerceWebhook` · `updateCommerceWebhook`), `linkAlimtalkChannel` · `lookupResellerBilling`.
+- 리셀러 본인의 `client_key` / `secret_key` 로 부른다(매 요청 Basic Auth).
+- 본문은 넘긴 키만 보낸다(`undefined` 제외, `null` 은 그대로). GET · DELETE 는 본문 없이 쿼리로, 값이 `null`/`undefined` 인 쿼리는 뺀다.
+- `updateSellerPaymentResources` 는 `PATCH`. `submitSellerOnboarding(providerId, params, idempotencyKey?)` 의 세 번째 인자는 `Idempotency-Key` 헤더.
+- `downloadOnboardingDocument` 는 `{ data: Buffer, content_type, filename }` 을 돌려준다. 실패(JSON)는 다른 메서드처럼 `{ error_code, message }` 로 reject.
+- `testDestroyProvider` 는 성공 시 빈 본문 200 을 `{}` 로 돌려준다.
+- 경로 id 는 URL 인코딩하고, 비어 있으면 요청을 보내지 않고 `{ error_code: -102 }` 로 reject 한다(빈 id 가 목록 경로로 라우팅되는 것을 막는다).
+
+#### 요청기 확장 (기존 메서드 동작 변경 없음)
+
+- `BootpayBackendNodejsResource` 에 `patch` · `getBinary` 추가. 응답 인터셉터는 `getBinary` 요청일 때만 응답 전체를 넘기고 `Accept: */*` 를 쓴다.
+- 테스트: `test/pg/resellerRequest.js` (목 어댑터, 네트워크 없음).
+
 ### 2.17.0
 
 #### 청구서 발송 타입 상수를 서버 값에 맞춤 (동작 변경)

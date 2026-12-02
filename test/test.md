@@ -72,6 +72,9 @@ node test/pg/requestCashReceipt.js
 
 # 별건 현금영수증 발행 요청 규약 검증 (네트워크 호출 없음, 키 불필요)
 node test/pg/requestCashReceiptRequest.js
+
+# 마켓플레이스(리셀러) API 34종 요청 규약 검증 (네트워크 호출 없음, 키 불필요)
+node test/pg/resellerRequest.js
 ```
 
 ### Commerce API 테스트
