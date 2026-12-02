@@ -1222,6 +1222,8 @@ await commerce.payout.list({ status: 'ready', sub_seller_id: 'SUB_SELLER_ID', fr
 **리셀러 본인의 `client_key` / `secret_key`** 로 부릅니다(매 요청 Basic Auth). 하위 셀러 프로젝트의 키가 아닙니다.
 
 - 요청 본문은 넘긴 키만 보냅니다. `undefined` 는 빠지고 `null` · 빈 문자열은 그대로 갑니다 — `updateSeller` 에서 `null` 은 그 값을 비웁니다.
+- 쿼리는 `null` · `undefined` · 빈 문자열 · 빈 배열인 값을 뺍니다.
+- 경로 id 와 필수값(`provider_id` · `app_id` · `target`)이 비어 있거나 공백뿐이면 요청 없이 `{ error_code: -102 }` 로 reject 됩니다. 웹훅 `url` 의 빈 문자열은 「끄기」라 그대로 보냅니다.
 - `updateResellerWebhook` 은 보낸 값으로 설정 전체를 바꿉니다. 비밀만 교체할 때도 현재 `url` · `events` 를 같이 보내세요.
 - 오류는 다른 PG 메서드처럼 `{ error_code, message }` 로 reject 됩니다.
 

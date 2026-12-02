@@ -27,34 +27,43 @@ interface BootpayConfiguration {
     mode?: 'development' | 'production' | 'stage'
 }
 
-// 바이너리 요청의 오류 본문(JSON 바이트)을 오류 객체로 바꾼다. 파싱에 실패하면 -100.
+// error_code 가 없는 오류 객체에 -100 을 채운다(나머지 필드는 그대로).
+function withErrorCode(error: any): BootpayRestApiErrorResponse {
+    return error.error_code === undefined || error.error_code === null ? { ...error, error_code: -100 } : error
+}
+
+// 바이너리 요청의 오류 본문(JSON 바이트)을 오류 객체로 바꾼다. 파싱에 실패하거나 error_code 가 없으면 -100.
 function decodeBinaryError(data: any): BootpayRestApiErrorResponse {
     if (data === undefined || data === null) return { error_code: -100, message: 'Empty error response from Bootpay Server' }
     if (typeof data === 'object' && !(data instanceof ArrayBuffer) && !Buffer.isBuffer(data) && !ArrayBuffer.isView(data)) {
-        return data as BootpayRestApiErrorResponse
+        return withErrorCode(data)
     }
     const text = Buffer.from(data as any).toString('utf8')
     try {
         const parsed = JSON.parse(text)
-        if (parsed !== null && typeof parsed === 'object') return parsed as BootpayRestApiErrorResponse
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) return withErrorCode(parsed)
     } catch (e) {
         // 아래에서 -100 으로 돌려준다
     }
     return { error_code: -100, message: text }
 }
 
-// Content-Disposition 에서 파일명을 꺼낸다(filename* 우선).
+// Content-Disposition 에서 파일명을 꺼낸다. filename*(RFC 5987 charset'lang'value) 우선.
 function dispositionFilename(disposition?: string): string | undefined {
     if (!disposition) return undefined
-    const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(disposition)
+    const encoded = /filename\*\s*=\s*"?([^';"]*)'[^']*'([^;"]+)"?/i.exec(disposition)
     if (encoded) {
+        const value = encoded[2].trim()
         try {
-            return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ''))
+            if (/^iso-8859-1$/i.test(encoded[1].trim())) {
+                return value.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+            }
+            return decodeURIComponent(value)
         } catch (e) {
-            return encoded[1].trim()
+            return value
         }
     }
-    const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/.exec(disposition)
+    const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/i.exec(disposition)
     if (plain) return (plain[2] !== undefined ? plain[2] : plain[1]).trim()
     return undefined
 }

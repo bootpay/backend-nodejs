@@ -8,11 +8,13 @@
   온보딩(`createOnboardingSession` · `listSellerOnboardings` · `submitSellerOnboarding` · `updateSellerOnboarding` · `createSellerFileGrant` · `listAgreements` · `listOnboardingDocuments` · `downloadOnboardingDocument`),
   웹훅(`lookupResellerWebhook` · `updateResellerWebhook` · `lookupCommerceWebhook` · `updateCommerceWebhook`), `linkAlimtalkChannel` · `lookupResellerBilling`.
 - 리셀러 본인의 `client_key` / `secret_key` 로 부른다(매 요청 Basic Auth).
-- 본문은 넘긴 키만 보낸다(`undefined` 제외, `null` 은 그대로). GET · DELETE 는 본문 없이 쿼리로, 값이 `null`/`undefined` 인 쿼리는 뺀다.
+- 본문은 넘긴 키만 보낸다(`undefined` 제외, `null` 은 그대로). GET · DELETE 는 본문 없이 쿼리로, 값이 `null` · `undefined` · 빈 문자열 · 빈 배열인 쿼리는 뺀다.
 - `updateSellerPaymentResources` 는 `PATCH`. `submitSellerOnboarding(providerId, params, idempotencyKey?)` 의 세 번째 인자는 `Idempotency-Key` 헤더.
-- `downloadOnboardingDocument` 는 `{ data: Buffer, content_type, filename }` 을 돌려준다. 실패(JSON)는 다른 메서드처럼 `{ error_code, message }` 로 reject.
+- `downloadOnboardingDocument` 는 `{ data: Buffer, content_type, filename }` 을 돌려준다. 실패(JSON)는 다른 메서드처럼 `{ error_code, message }` 로 reject — 2xx 라도 JSON 이면 오류로 보고, `error_code` 가 없으면 `-100` 을 채운다.
 - `testDestroyProvider` 는 성공 시 빈 본문 200 을 `{}` 로 돌려준다.
-- 경로 id 는 URL 인코딩하고, 비어 있으면 요청을 보내지 않고 `{ error_code: -102 }` 로 reject 한다(빈 id 가 목록 경로로 라우팅되는 것을 막는다).
+- 경로 id 는 URL 인코딩하고, 비어 있거나 공백뿐이면 요청을 보내지 않고 `{ error_code: -102 }` 로 reject 한다(빈 id 가 목록 경로로 라우팅되는 것을 막는다).
+- 필수값(`listSellerApps` 의 `provider_id`, `revokeSellerAppKeyChain` · `reissueSellerAppKeys` 의 `app_id` · `target`, `listKeyChainScopes` 의 `target`)이 `null` · `undefined` · 빈(공백뿐인) 문자열이면 요청 없이 `{ error_code: -102 }` 로 reject 한다. 웹훅 `url` 은 `null` · `undefined` 만 막고 빈 문자열은 「끄기」로 보낸다.
+- `downloadOnboardingDocument` 의 `filename` 은 `filename*`(RFC 5987 `charset'lang'value`)을 먼저 읽고, 없으면 `filename` 을 읽는다.
 
 #### 요청기 확장 (기존 메서드 동작 변경 없음)
 

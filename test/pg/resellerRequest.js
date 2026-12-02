@@ -5,7 +5,9 @@ const { Bootpay } = require('../../dist/bootpay.js');
 // 마켓플레이스(리셀러) API 34종 요청 규약 테스트 (네트워크 호출 없음, 키 불필요)
 //   · HTTP 메서드 · 경로 · 쿼리 · 본문 · 헤더를 메서드마다 고정한다
 //   · GET · DELETE 는 본문 없음, 쿼리 값이 null · undefined · 빈 문자열 · 빈 배열이면 뺀다
-//   · 필수값(provider_id · app_id · target · 웹훅 url)이 null/undefined 면 요청 없이 -102
+//   · 필수값(provider_id · app_id · target)이 null/undefined · 빈(공백뿐인) 문자열이면 요청 없이 -102
+//   · 웹훅 url 은 null/undefined 만 -102, 빈 문자열은 「끄기」로 보낸다
+//   · Content-Disposition 파일명 — filename*(charset'lang'value) 우선, 따옴표 안의 ; 는 파일명의 일부
 //   · 본문은 넘긴 키만 — undefined 는 빠지고 null · 빈 문자열은 그대로 간다
 //   · 서류 내려받기는 바이트 + content_type + filename, 2xx 라도 JSON 이면 reject
 //   · 생성 계열은 타임아웃이 15초 미만이면 그 호출만 15초
@@ -197,7 +199,10 @@ function body(data) {
     await expect('lookupSeller', () => Bootpay.lookupSeller('a/b c'), 'get', 'reseller/seller/a%2Fb%20c', '');
     const before = requests.length;
     await assert.rejects(() => Bootpay.lookupSeller(''), (error) => error.error_code === -102);
-    assert.strictEqual(requests.length, before, '빈 id 는 요청을 보내지 않는다');
+    await assert.rejects(() => Bootpay.lookupSeller('   '), (error) => error.error_code === -102);
+    await assert.rejects(() => Bootpay.revokeSellerAppKeyChain(' ', { app_id: 'app_1', target: 'pg' }), (error) => error.error_code === -102);
+    await assert.rejects(() => Bootpay.updateSellerOnboarding('prov_1', '\t', {}), (error) => error.error_code === -102);
+    assert.strictEqual(requests.length, before, '빈(공백뿐인) id 는 요청을 보내지 않는다');
 
     // 쿼리의 빈 문자열 · 빈 배열은 뺀다
     await expect('listSellers', () => Bootpay.listSellers({ page: '', limit: 10 }), 'get', 'reseller/seller', 'limit=10');
@@ -206,8 +211,15 @@ function body(data) {
     await expect('listSellerOnboardings', () => Bootpay.listSellerOnboardings('prov_1', { onboarding_id: '' }),
         'get', 'reseller/seller/prov_1/onboarding', '');
 
-    // 필수값이 null/undefined 면 요청 없이 -102 (빈 문자열 웹훅 url 은 위에서 「끄기」로 보냈다)
+    // 필수값이 null/undefined · 빈(공백뿐인) 문자열이면 요청 없이 -102 (빈 문자열 웹훅 url 은 위에서 「끄기」로 보냈다)
     const missing = [
+        ['listSellerApps', () => Bootpay.listSellerApps({ provider_id: '' })],
+        ['listSellerApps', () => Bootpay.listSellerApps({ provider_id: '  ' })],
+        ['revokeSellerAppKeyChain', () => Bootpay.revokeSellerAppKeyChain('k1', { app_id: '', target: 'pg' })],
+        ['revokeSellerAppKeyChain', () => Bootpay.revokeSellerAppKeyChain('k1', { app_id: 'app_1', target: ' ' })],
+        ['listKeyChainScopes', () => Bootpay.listKeyChainScopes({ target: '' })],
+        ['reissueSellerAppKeys', () => Bootpay.reissueSellerAppKeys({ app_id: '\n', target: 'pg' })],
+        ['reissueSellerAppKeys', () => Bootpay.reissueSellerAppKeys({ app_id: 'app_1', target: '' })],
         ['listSellerApps', () => Bootpay.listSellerApps({ provider_id: undefined })],
         ['listSellerApps', () => Bootpay.listSellerApps(undefined)],
         ['revokeSellerAppKeyChain', () => Bootpay.revokeSellerAppKeyChain('kc_1', { app_id: null, target: 'pg' })],
@@ -224,14 +236,26 @@ function body(data) {
         assert.strictEqual(requests.length, count, `${ name }: 필수값 누락은 요청을 보내지 않는다`);
     }
 
-    // 2xx 라도 JSON 이면 파일이 아니라 오류 — error_code 가 없어도 파싱한 객체로 reject
+    // 2xx 라도 JSON 이면 파일이 아니라 오류 — error_code 가 없으면 -100 을 채워 reject(다른 필드는 그대로)
     nextResponse = (config) => ({
-        data: Buffer.from(JSON.stringify({ message: '준비 중' })), status: 200, statusText: 'OK', config, request: {},
+        data: Buffer.from(JSON.stringify({ message: '준비 중', retry_after: 3 })), status: 200, statusText: 'OK', config, request: {},
         headers: { 'content-type': 'application/json; charset=utf-8' }
     });
     await assert.rejects(
         () => Bootpay.downloadOnboardingDocument('prov_1', 'ob_1', 'business_license'),
-        (error) => error.message === '준비 중' && error.error_code === undefined
+        (error) => error.message === '준비 중' && error.error_code === -100 && error.retry_after === 3
+    );
+    // 오류 상태(4xx)의 JSON 본문에 error_code 가 없어도 -100
+    nextResponse = (config) => {
+        const response = {
+            data: Buffer.from(JSON.stringify({ message: '권한 없음' })),
+            status: 403, statusText: 'Forbidden', config, request: {}, headers: { 'content-type': 'application/json' }
+        };
+        throw new AxiosError('Request failed with status code 403', 'ERR_BAD_REQUEST', config, {}, response);
+    };
+    await assert.rejects(
+        () => Bootpay.downloadOnboardingDocument('prov_1', 'ob_1', 'business_license'),
+        (error) => error.error_code === -100 && error.message === '권한 없음'
     );
     nextResponse = (config) => ({
         data: Buffer.from('not json'), status: 200, statusText: 'OK', config, request: {},
@@ -241,6 +265,26 @@ function body(data) {
         () => Bootpay.downloadOnboardingDocument('prov_1', 'ob_1', 'business_license'),
         (error) => error.error_code === -100 && error.message === 'not json'
     );
+
+    // 파일명 — filename* 의 언어 태그 · 다른 charset, 따옴표 안의 ;
+    const filenames = [
+        ["attachment; filename*=UTF-8'ko'%ED%95%9C%EA%B8%80.pdf", '한글.pdf'],
+        ["attachment; filename*=utf-8''%ED%95%9C%EA%B8%80.pdf", '한글.pdf'],
+        ["attachment; filename=\"fallback.pdf\"; filename*=UTF-8'en-US'a%20b.pdf", 'a b.pdf'],
+        ["attachment; filename*=ISO-8859-1'en'caf%E9.pdf", 'caf\u00e9.pdf'],
+        ['attachment; filename="a;b.pdf"', 'a;b.pdf'],
+        ['attachment; filename="a;b.pdf"; size=10', 'a;b.pdf'],
+        ['attachment; filename=plain.pdf; size=10', 'plain.pdf'],
+        ['attachment', undefined]
+    ];
+    for (const [disposition, expected] of filenames) {
+        nextResponse = (config) => ({
+            data: pdf, status: 200, statusText: 'OK', config, request: {},
+            headers: { 'content-type': 'application/pdf', 'content-disposition': disposition }
+        });
+        const named = await Bootpay.downloadOnboardingDocument('prov_1', 'ob_1', 'business_license');
+        assert.strictEqual(named.filename, expected, `filename: ${ disposition }`);
+    }
 
     // 생성 계열 타임아웃 — 15초 미만이면 그 호출만 15초, 다른 호출 · 기본값은 그대로
     const defaultTimeout = Bootpay.$http.defaults.timeout;

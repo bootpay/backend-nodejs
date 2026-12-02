@@ -574,15 +574,15 @@ export interface ResellerLinkAlimtalkChannelResponse {
 const CREATE_TIMEOUT_MS = 15000
 
 function segment(value: string): string {
-    if (value === undefined || value === null || `${ value }` === '') {
+    if (value === undefined || value === null || `${ value }`.trim() === '') {
         throw { error_code: -102, message: '요청 경로에 빈 id 가 있습니다.' }
     }
     return encodeURIComponent(`${ value }`)
 }
 
-// 빈 문자열은 허용한다(웹훅 url 의 「끄기」). null · undefined 만 막는다.
-function required(value: any, name: string): void {
-    if (value === undefined || value === null) {
+// null · undefined · 빈(공백뿐인) 문자열을 막는다. allowEmpty 면 null · undefined 만 막는다(웹훅 url 의 빈 문자열은 「끄기」).
+function required(value: any, name: string, allowEmpty: boolean = false): void {
+    if (value === undefined || value === null || (!allowEmpty && typeof value === 'string' && value.trim() === '')) {
         throw { error_code: -102, message: `${ name } 값이 없습니다.` }
     }
 }
@@ -672,7 +672,7 @@ export class BootpayResellerResource extends BootpayBackendNodejsResource {
     /** 커머스 웹훅 설정, url 빈 문자열은 끄기 — PUT /v2/reseller/seller/app/commerce/{app_id}/webhook */
     async updateCommerceWebhook(appId: string, params: ResellerUpdateCommerceWebhookParams): Promise<ResellerCommerceWebhookSetting> {
         const path = `reseller/seller/app/commerce/${ segment(appId) }/webhook`
-        required(params?.url, 'url')
+        required(params?.url, 'url', true)
         return this.put<ResellerCommerceWebhookSetting>(path, params)
     }
 
@@ -786,7 +786,7 @@ export class BootpayResellerResource extends BootpayBackendNodejsResource {
 
     /** 리셀러 웹훅 설정, 보낸 값으로 전체를 바꾼다 — PUT /v2/reseller/webhook */
     async updateResellerWebhook(params: ResellerUpdateWebhookParams): Promise<ResellerWebhookSetting> {
-        required(params?.url, 'url')
+        required(params?.url, 'url', true)
         return this.put<ResellerWebhookSetting>('reseller/webhook', params)
     }
 
