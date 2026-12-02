@@ -208,14 +208,20 @@ export interface SubscriptionBillingTransferRequestParameters {
     order_name: string
     subscription_id: string
 
-    auth_type: 'ARS' | '간편인증'
-    username: string
+    auth_type?: 'ARS' | '간편인증' | string
+    identity_name?: string
+    /** 예전 이름. identity_name 이 없으면 대신 사용 */
+    username?: string
     bank_name: string
     bank_account: string
     identity_no: string
-    cash_receipt_type?: '소득공제' | '지출증빙'
+    identity_type?: 'personal' | 'corporate'
+    cash_receipt_type?: '소득공제' | '지출증빙' | number
     cash_receipt_identity_no?: string
     phone?: string
+    /** 출금 방식 realtime(실시간) | batch(배치). 효성만 사용, 비우면 실시간 */
+    transfer_type?: 'realtime' | 'batch'
+    automatic_transfer_user_id?: string
 
     price?: number
     tax_free?: number
@@ -274,6 +280,9 @@ export interface SubscriptionPaymentRequestParameters {
     items?: Array<ItemModel>
     user?: UserModel
     extra?: ExtraModel
+    /** 계좌자동이체 배치 빌링키의 출금일 YYYY-MM-DD (실시간 빌링키에는 보내지 않는다) */
+    transfer_date?: string
+    transfer_type?: 'realtime' | 'batch'
 }
 
 export interface DestroySubscribeResponseParameters {

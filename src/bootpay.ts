@@ -455,6 +455,19 @@ class BootpayBackendNodejs extends BootpayResellerResource {
     }
 
     /**
+     * 계좌자동이체 요청건 조회 (PG 상태 동기화)
+     * @date: 2026-12-01
+     */
+    async lookupAutomaticTransferBillingKey(receipt_id: string) {
+        try {
+            const response: SubscriptionBillingResponseParameters = await this.get<SubscriptionBillingResponseParameters>(`request/subscribe/automatic-transfer/${ receipt_id }`)
+            return Promise.resolve(response)
+        } catch (e) {
+            return Promise.reject(e)
+        }
+    }
+
+    /**
      * 등록된 지갑 리스트 가져오기
      * Comment by ehowlsla
      * @date: 2025-03-16
