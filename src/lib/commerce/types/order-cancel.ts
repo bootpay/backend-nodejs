@@ -1,10 +1,19 @@
 /**
  * 주문 취소 요청 내역 조회 파라미터 (GET /v1/order/cancel)
- * 둘 다 없으면 전체를 조회한다.
+ * 둘 다 없으면 몰 전체 취소 요청 목록이다 — status · 기간 · page · limit 으로 거르고,
+ * 키에 supervisor:order_cancel_request_history_list 권한도 있어야 한다.
  */
 export interface OrderCancelListParams {
     order_id?: string
     order_number?: string
+    /** 몰 전체 목록 — enum 문자열(cancel_requested 등) 또는 숫자 */
+    status?: Array<number | string>
+    /** 몰 전체 목록 — YYYY-MM-DD */
+    search_date_from?: string
+    /** 몰 전체 목록 — YYYY-MM-DD (그날 끝까지) */
+    search_date_to?: string
+    page?: number
+    limit?: number
     /** 미지정시 자동 생성 (Idempotency-Key 헤더로 전송, query 에는 포함되지 않는다) */
     idempotency_key?: string
 }
@@ -51,6 +60,8 @@ export interface OrderCancelActionParams {
     /** @deprecated order_cancellation_request_id 를 사용할 것 (하위호환으로 계속 지원한다) */
     order_cancel_request_history_id?: string
     message?: string
+    /** 처리한 직원 표시 — Bootpay-Operator 헤더로 간다(기록용, 권한 근거 아님). 한글은 퍼센트 인코딩해 보낸다 */
+    operator?: string
     cancel_reason?: string
     refund_price?: number
     /** 미지정시 자동 생성 (Idempotency-Key 헤더로 전송, body 에는 포함되지 않는다) */

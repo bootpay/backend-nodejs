@@ -18,7 +18,8 @@ export class OrderCancelModule {
     /**
      * 주문 취소 요청 내역 조회
      * GET /v1/order/cancel
-     * order_number 또는 order_id 로 필터한다. 둘 다 없으면 전체.
+     * order_number 또는 order_id 로 필터한다. 둘 다 없으면 몰 전체 목록(status · 기간 · page · limit)이고
+     * 키에 supervisor:order_cancel_request_history_list 권한이 함께 있어야 한다.
      * approve / reject / withdraw 에 넘길 order_cancellation_request_id 를 여기서 얻는다.
      * @param params 조회 파라미터
      */
@@ -27,6 +28,11 @@ export class OrderCancelModule {
         const queryParams = new URLSearchParams()
         if (rest.order_number) queryParams.append('order_number', rest.order_number)
         if (rest.order_id) queryParams.append('order_id', rest.order_id)
+        if (rest.status && rest.status.length > 0) queryParams.append('status', rest.status.join(','))
+        if (rest.search_date_from) queryParams.append('search_date_from', rest.search_date_from)
+        if (rest.search_date_to) queryParams.append('search_date_to', rest.search_date_to)
+        if (rest.page !== undefined) queryParams.append('page', rest.page.toString())
+        if (rest.limit !== undefined) queryParams.append('limit', rest.limit.toString())
         const query = queryParams.toString()
         return this.bootpay.get<{ list: CommerceOrderCancelRequestHistory[]; count: number }>(
             `order/cancel${query ? `?${query}` : ''}`,
@@ -74,7 +80,7 @@ export class OrderCancelModule {
         return this.bootpay.put<CommerceOrderCancelRequestHistory>(
             `order/cancel/${cancellationId}/approve`,
             this.actionPayload(params),
-            { headers: this.supervisorHeaders(params.idempotency_key) }
+            { headers: this.supervisorHeaders(params.idempotency_key, params.operator) }
         )
     }
 
@@ -91,7 +97,7 @@ export class OrderCancelModule {
         return this.bootpay.put<CommerceOrderCancelRequestHistory>(
             `order/cancel/${cancellationId}/reject`,
             this.actionPayload(params),
-            { headers: this.supervisorHeaders(params.idempotency_key) }
+            { headers: this.supervisorHeaders(params.idempotency_key, params.operator) }
         )
     }
 
@@ -108,7 +114,7 @@ export class OrderCancelModule {
      * 승인/반려 payload — 서버가 읽는 값은 message 다.
      */
     private actionPayload(params: OrderCancelActionParams): Record<string, any> {
-        const { order_cancellation_request_id, order_cancel_request_history_id, idempotency_key, ...payload } = params
+        const { order_cancellation_request_id, order_cancel_request_history_id, idempotency_key, operator, ...payload } = params
         return Object.fromEntries(
             Object.entries(payload).filter(([, value]) => value !== undefined && value !== null)
         )
@@ -127,10 +133,12 @@ export class OrderCancelModule {
     /**
      * 관리자(승인/반려) scope 요청 헤더
      */
-    private supervisorHeaders(idempotencyKey?: string): Record<string, string> {
-        return {
+    private supervisorHeaders(idempotencyKey?: string, operator?: string): Record<string, string> {
+        const headers: Record<string, string> = {
             'Idempotency-Key': idempotencyKey || randomUUID(),
             'BOOTPAY-ROLE': 'supervisor'
         }
+        if (operator) headers['Bootpay-Operator'] = encodeURIComponent(operator)
+        return headers
     }
 }

@@ -1,5 +1,34 @@
 ### Unreleased
 
+#### 커머스 v1 — 반품 · 교환 · 커머스 웹훅 · 발송 · 내려받기 · 상품 옵션/재고/이미지
+
+- 반품 · 교환 `commerce.orderClaim` 12종 (`/v1/order/claims`) — `list` · `detail` · `request` · `withdraw` · `calculate` ·
+  `approve` · `reject` · `pickup` · `redeliver` · `received` · `refund` · `complete`.
+  목록 · 상세는 회원(`user_id` · `user_jwt`)을 정하면 `user`, 아니면 몰 전체라 `supervisor`. 판매자 처리는 `supervisor`, 신청 · 철회는 `user`.
+  `operator` 는 `Bootpay-Operator` 헤더(퍼센트 인코딩)로 간다. 동시 처리 충돌은 400 `CLAIM_ALREADY_PROCESSED`(11463).
+- 커머스 웹훅(서명) 6종 `commerce.webhook` — `commerceSetting` · `updateCommerceSetting` · `rotateCommerceSecret` ·
+  `revealCommerceSecret` · `commerceDeliveries` · `sendCommerceTest` (`/v1/webhook/commerce`, `supervisor`).
+  이벤트 상수 `COMMERCE_WEBHOOK_EVENT_*`(order.created · order.paid · shipment.updated · claim.requested · claim.updated).
+- 주문 `commerce.order` — `export`(CSV, `GET /v1/orders/export`) · `summary`(`GET /v1/orders/summary`) — 둘 다 `supervisor:order_list`,
+  `updatePurchasesBulk`(`PUT /v1/order-purchases`, 줄별 결과 · 100줄) · `deliveryCompanies`(`GET /v1/delivery-companies`).
+  `list` 에 `progress_status` · `claim_status` · `use_delivery` 필터 추가.
+- `orderCancel.list` 에 몰 전체 목록 조건(`status` · `search_date_from/to` · `page` · `limit`) 추가, `approve` · `reject` 에 `operator` 추가.
+- 상품 `commerce.product` — `uploadImages`(`POST /v1/products/images`) · `stock` · `updateStock`(`/v1/products/:id/stock`) ·
+  `operatorList` · `operatorDetail`(`view=all`) · `export`(`GET /v1/products/export`). `create` · `update` 는 `ProductWriteParams`
+  (옵션 `ProductOptionInput[]`)도 받는다(기존 `CommerceProduct` 그대로 동작). `CommerceProduct` 에 `use_option` · `use_additional_option`.
+- `commerce.store.policies` · `commerce.store.design` (`/v1/store/policies` · `/v1/store/design`), `commerce.user.memo` (`PUT /v1/users/:id/memo`).
+- 몰 설정 수정 타입에 `product_detail_theme_type` · `storefront_theme_key` · `storefront_theme_options`.
+- `getRaw` 응답(`BootpayCommerceRawResponse`)에 `headers`(소문자 이름) 추가 — CSV 쪽 정보 `x-total-count` · `x-page` · `x-limit` · `x-next-page`.
+- 테스트: `test/commerce/commerceV1ClaimsWebhooksRequest.js` (목 어댑터, 네트워크 없음).
+
+#### 서버 동작 변경 안내 (commerce-api 배포와 함께)
+
+- 공개 `client_key` 로 부르는 주문 목록 · 상세 · 월별은 회원 JWT 가 있어야 한다(없으면 403). 서버 SDK 는 비밀 키로 부르므로 영향 없음.
+- 상품 `images` 는 이 몰 저장소 주소(`uploadImages` 응답)나 그 상품에 이미 저장된 주소만 — 외부 주소는 422 `PRODUCT_IMAGE_URL_NOT_ALLOWED`(1521).
+- `/v1/users/authenticate`(`user.userAuthenticate`)는 키에 `user:user_create` 권한이 필요하다.
+- `GET /v1/projects/me` 는 몰 설정 조회 권한이 없는 연동키에 방화벽 IP · 웹훅 주소 · OAuth 키를 비워 준다.
+- 인가 정책 위반 오류 코드 `-53`(`API_POLICY_DENIED`) — 현재는 기록만 하고 막지 않는다.
+
 #### 마켓플레이스(리셀러) API 34종 추가
 
 - PG 클라이언트(`Bootpay`)에 `/v2/reseller/...` 메서드 34개를 붙였다 — 가맹점(`createSeller` · `listSellers` · `lookupSeller` · `updateSeller` · `lookupResellerMe` · `testDestroyProvider`),

@@ -1,5 +1,15 @@
-import { BootpayCommerceResource, BootpayCommerceResponse } from '../../commerce-resource'
-import { CommerceOrder, CommerceOrderPurchase, OrderListParams, OrderPurchaseUpdateItem } from '../types'
+import { BootpayCommerceResource, BootpayCommerceResponse, BootpayCommerceRawResponse } from '../../commerce-resource'
+import {
+    CommerceDeliveryCompany,
+    CommerceOrder,
+    CommerceOrderPurchase,
+    OrderExportParams,
+    OrderListParams,
+    OrderPurchaseBulkUpdateItem,
+    OrderPurchaseBulkUpdateResponse,
+    OrderPurchaseUpdateItem,
+    OrderSummaryParams
+} from '../types'
 import { randomUUID } from 'crypto'
 
 export class OrderModule {
@@ -16,6 +26,78 @@ export class OrderModule {
      * @param params 조회 파라미터
      */
     async list(params?: OrderListParams): Promise<BootpayCommerceResponse<{ list: CommerceOrder[]; count: number }>> {
+        const query = this.listQuery(params).toString()
+        return this.bootpay.get<{ list: CommerceOrder[]; count: number }>(`orders${query ? `?${query}` : ''}`, {
+            headers: { 'BOOTPAY-ROLE': 'user' }
+        })
+    }
+
+    /**
+     * 주문 CSV 내려받기 — 목록과 같은 조건으로 한 쪽(기본 · 최대 500건)
+     * GET /v1/orders/export
+     *
+     * 가맹점 서버 전용(비밀 키 인증)이고 몰 전체 주문이라 supervisor:order_list 권한이 필요하다.
+     * 본문은 CSV(UTF-8 BOM) 원문이다. 전체 건수 · 쪽 정보는 headers 의
+     * x-total-count · x-page · x-limit, 다음 쪽이 있으면 x-next-page 로 온다.
+     */
+    async export(params?: OrderExportParams & { page?: number; limit?: number }): Promise<BootpayCommerceRawResponse> {
+        const { idempotency_key, ...rest } = params || {}
+        const query = this.listQuery(rest).toString()
+        return this.bootpay.getRaw(`orders/export${query ? `?${query}` : ''}`, {
+            headers: { ...this.supervisorHeaders(idempotency_key), Accept: 'text/csv, application/json' }
+        })
+    }
+
+    /**
+     * 결제일 기준 매출 · 주문 통계 — 날 · 달마다 결제 주문 수 · 결제액 · 취소액 · 순매출
+     * GET /v1/orders/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&unit=day|month
+     * 가맹점 서버 전용 · supervisor:order_list 권한.
+     */
+    async summary(params?: OrderSummaryParams): Promise<BootpayCommerceResponse<any>> {
+        const { idempotency_key, ...rest } = params || {}
+        const query = new URLSearchParams()
+        if (rest.from) query.append('from', rest.from)
+        if (rest.to) query.append('to', rest.to)
+        if (rest.unit) query.append('unit', rest.unit)
+        const qs = query.toString()
+        return this.bootpay.get<any>(`orders/summary${qs ? `?${qs}` : ''}`, {
+            headers: this.supervisorHeaders(idempotency_key)
+        })
+    }
+
+    /**
+     * 여러 주문 발송처리 — 줄마다 따로 처리하고 줄별 결과를 돌려준다(한 줄이 실패해도 나머지는 반영된다)
+     * PUT /v1/order-purchases
+     * 주문 하나의 발송처리(updatePurchases)와 같은 권한(user:order_purchase_update)이다. 한 번에 100줄까지.
+     */
+    async updatePurchasesBulk(
+        purchases: OrderPurchaseBulkUpdateItem[],
+        idempotencyKey?: string
+    ): Promise<BootpayCommerceResponse<OrderPurchaseBulkUpdateResponse>> {
+        return this.bootpay.put<OrderPurchaseBulkUpdateResponse>('order-purchases', { purchases }, {
+            headers: this.userHeaders(idempotencyKey)
+        })
+    }
+
+    /**
+     * 택배사 코드 목록 — 발송처리의 delivery_company_code 로 보낼 값
+     * GET /v1/delivery-companies
+     * @param trackable true 면 배송 추적이 붙는 택배사만, false 면 안 붙는 택배사만
+     */
+    async deliveryCompanies(
+        trackable?: boolean,
+        idempotencyKey?: string
+    ): Promise<BootpayCommerceResponse<{ list: CommerceDeliveryCompany[]; count: number }>> {
+        const query = trackable === undefined || trackable === null ? '' : `?trackable=${trackable ? 'true' : 'false'}`
+        return this.bootpay.get<{ list: CommerceDeliveryCompany[]; count: number }>(`delivery-companies${query}`, {
+            headers: this.userHeaders(idempotencyKey)
+        })
+    }
+
+    /**
+     * 목록 · 내려받기 공통 쿼리
+     */
+    private listQuery(params?: OrderListParams): URLSearchParams {
         const queryParams = new URLSearchParams()
         if (params) {
             if (params.page !== undefined) queryParams.append('page', params.page.toString())
@@ -40,11 +122,17 @@ export class OrderModule {
             if (params.order_subscription_ids && params.order_subscription_ids.length > 0) {
                 queryParams.append('order_subscription_ids', params.order_subscription_ids.join(','))
             }
+            if (params.progress_status && params.progress_status.length > 0) {
+                queryParams.append('progress_status', params.progress_status.join(','))
+            }
+            if (params.claim_status && params.claim_status.length > 0) {
+                queryParams.append('claim_status', params.claim_status.join(','))
+            }
+            if (params.use_delivery !== undefined && params.use_delivery !== null) {
+                queryParams.append('use_delivery', params.use_delivery ? 'true' : 'false')
+            }
         }
-        const query = queryParams.toString()
-        return this.bootpay.get<{ list: CommerceOrder[]; count: number }>(`orders${query ? `?${query}` : ''}`, {
-            headers: { 'BOOTPAY-ROLE': 'user' }
-        })
+        return queryParams
     }
 
     /**
@@ -114,6 +202,13 @@ export class OrderModule {
         return this.bootpay.get<any>(`orders/month?${queryParams.toString()}`, {
             headers: { 'BOOTPAY-ROLE': 'user' }
         })
+    }
+
+    private supervisorHeaders(idempotencyKey?: string): Record<string, string> {
+        return {
+            'Idempotency-Key': idempotencyKey || randomUUID(),
+            'BOOTPAY-ROLE': 'supervisor'
+        }
     }
 
     /**

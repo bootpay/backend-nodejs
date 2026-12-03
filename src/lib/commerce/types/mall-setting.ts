@@ -212,6 +212,12 @@ export interface MallSettingUpdateParams {
     catalog_view_type_pc?: number
     catalog_view_type_mobile?: number
     catalog_product_sort_type?: number
+    /** 상품 상세 테마 */
+    product_detail_theme_type?: number
+    /** 헤드리스 쇼핑몰 테마 키 */
+    storefront_theme_key?: string
+    /** 헤드리스 쇼핑몰 테마 덮어쓰기 값 — 객체만(아니면 422) */
+    storefront_theme_options?: Record<string, unknown>
 
     // 장바구니 / 위시리스트
     use_cart?: boolean

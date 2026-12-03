@@ -7,7 +7,8 @@ import {
     MallUserLoginParams,
     MallUserJoinParams,
     MallUserJoinCheckType,
-    MallUserSessionResponse
+    MallUserSessionResponse,
+    UserMemoParams
 } from '../types'
 import { randomUUID } from 'crypto'
 
@@ -62,6 +63,7 @@ export class UserModule {
     /**
      * 가입 이메일 인증 대기 상태 조회 (V1 API)
      * GET /v1/users/authenticate/{user_standby_id}
+     * 키에 가입 권한(user:user_create)이 있어야 한다 — 없으면 권한 오류다.
      * 서버는 이 조회에 스코프 검사를 걸지 않는다(기존 계약 유지). role 은 다른 회원 API 와 맞춰 user 로 보낸다.
      * authenticationData(standId) 는 이 메서드로 위임하는 호환용 별칭이다 (deprecated).
      * @param userStandbyId 가입 대기(user_standby) ID
@@ -234,6 +236,19 @@ export class UserModule {
     async delete(userId: string): Promise<BootpayCommerceResponse<null>> {
         return this.bootpay.delete<null>(`users/${userId}`, {
             headers: { 'BOOTPAY-ROLE': 'user' }
+        })
+    }
+
+    /**
+     * 운영자 메모 · 태그 — 보낸 것만 바꾼다
+     * PUT /v1/users/{user_id}/memo
+     * memo 는 "" 이면 지우고, tags 는 [] 이면 지운다. 회원 수정 권한(user:user_update)을 쓴다.
+     * @param userId 회원 ID
+     */
+    async memo(userId: string, params: UserMemoParams): Promise<BootpayCommerceResponse<any>> {
+        const { idempotency_key, ...payload } = params || ({} as UserMemoParams)
+        return this.bootpay.put<any>(`users/${userId}/memo`, this.compact(payload), {
+            headers: this.mallHeaders(undefined, idempotency_key)
         })
     }
 

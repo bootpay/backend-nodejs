@@ -51,6 +51,11 @@ export interface BootpayCommerceLegacyResponseFields {
 export interface BootpayCommerceRawResponse {
     body: string
     content_type: string
+    /**
+     * 응답 헤더 (이름은 소문자). CSV 내려받기(주문 · 상품 export)는 쪽 정보를
+     * x-total-count · x-page · x-limit · x-next-page(다음 쪽이 있을 때만) 로 준다.
+     */
+    headers?: Record<string, string>
 }
 
 export class BootpayCommerceResource {
@@ -95,7 +100,14 @@ export class BootpayCommerceResource {
                 if ((response.config as any)?.__bootpayRaw === true) {
                     return {
                         body: typeof response.data === 'string' ? response.data : String(response.data ?? ''),
-                        content_type: String(response.headers?.['content-type'] ?? '')
+                        content_type: String(response.headers?.['content-type'] ?? ''),
+                        headers: Object.fromEntries(
+                            Object.entries(
+                                typeof (response.headers as any)?.toJSON === 'function' ? (response.headers as any).toJSON() : (response.headers || {})
+                            )
+                                .filter(([, value]) => value !== undefined && value !== null)
+                                .map(([key, value]) => [key.toLowerCase(), Array.isArray(value) ? value.join(', ') : String(value)])
+                        )
                     }
                 }
                 return response.data

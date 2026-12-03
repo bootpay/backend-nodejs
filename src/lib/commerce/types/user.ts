@@ -135,3 +135,14 @@ export interface MallUserSessionResponse {
     access_token?: string
     expired_at?: string
 }
+
+/**
+ * 운영자 메모 · 태그 (PUT /v1/users/{user_id}/memo) — 보낸 키만 바뀐다
+ */
+export interface UserMemoParams {
+    /** "" 이면 지운다 */
+    memo?: string
+    /** [] 이면 지운다 */
+    tags?: string[]
+    idempotency_key?: string
+}

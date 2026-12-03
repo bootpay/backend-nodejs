@@ -119,4 +119,71 @@ export interface OrderListParams extends ListParams {
     cse_at?: string
     subscription_billing_type?: number
     order_subscription_ids?: string[]
+    /** 배송 진행 상태(숫자) — 0 · 1 만 보내면 결제된 배송 주문만 본다 */
+    progress_status?: number[]
+    /** 클레임 상태(숫자) */
+    claim_status?: number[]
+    /** 배송 상품이 있는 주문만(true) · 없는 주문만(false). 다른 값은 400 */
+    use_delivery?: boolean
+}
+
+/**
+ * 주문 CSV 내려받기 (GET /v1/orders/export) — 목록과 같은 조건.
+ * 한 쪽 기본 · 최대 500건. 회원 조건(user_id)은 쓰지 않는다(몰 전체, supervisor:order_list).
+ */
+export interface OrderExportParams extends Omit<OrderListParams, 'user_id'> {
+    idempotency_key?: string
+}
+
+/**
+ * 결제일 기준 매출 · 주문 통계 (GET /v1/orders/summary)
+ */
+export interface OrderSummaryParams {
+    /** YYYY-MM-DD */
+    from?: string
+    /** YYYY-MM-DD */
+    to?: string
+    /** day · month */
+    unit?: 'day' | 'month'
+    idempotency_key?: string
+}
+
+/**
+ * 여러 주문 발송처리 (PUT /v1/order-purchases) 의 한 줄.
+ * 주문번호 없이 발주번호(order_purchase_number)로 줄마다 처리한다. 한 번에 100줄까지.
+ */
+export interface OrderPurchaseBulkUpdateItem {
+    order_purchase_number: string
+    /** 2 발주확인 · 3 준비중 · 4 발송완료 · 5 배송완료 */
+    status: number
+    delivery_company_code?: string
+    tracking_number?: string
+    delivery_type?: number
+    chosen_product_option_id?: string
+}
+
+export interface OrderPurchaseBulkUpdateRow {
+    order_purchase_number?: string
+    success?: boolean
+    /** 실패한 줄의 오류 이름 (예: ORDER_PURCHASE_NOT_FOUND) — 성공이면 null */
+    error_code?: string | null
+    [key: string]: unknown
+}
+
+export interface OrderPurchaseBulkUpdateResponse {
+    total: number
+    success_count: number
+    failure_count: number
+    list: OrderPurchaseBulkUpdateRow[]
+}
+
+/**
+ * 택배사 코드 (GET /v1/delivery-companies)
+ * code 를 발송처리 · 클레임 송장의 delivery_company_code · carrier_code 로 보낸다.
+ */
+export interface CommerceDeliveryCompany {
+    code: string
+    name: string
+    /** 배송 추적이 붙는 택배사인지 */
+    trackable: boolean
 }

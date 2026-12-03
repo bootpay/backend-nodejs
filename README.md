@@ -37,6 +37,9 @@ node환경에서 작성된 어플리케이션, 프레임워크 등에서 사용�
    - [10-2. 사용자 관리](#10-2-사용자-관리)
    - [10-3. 상품 관리](#10-3-상품-관리)
    - [10-4. 주문 관리](#10-4-주문-관리)
+      - [10-4-1. 반품 · 교환](#10-4-1-반품--교환)
+      - [10-4-2. 커머스 웹훅 (서명)](#10-4-2-커머스-웹훅-서명)
+      - [10-4-3. 동작 변경 안내 (커머스 API)](#10-4-3-동작-변경-안내-커머스-api)
    - [10-5. 정기구독 관리](#10-5-정기구독-관리)
    - [10-6. 청구서 관리](#10-6-청구서-관리)
    - [10-7. 몰 설정 관리](#10-7-몰-설정-관리)
@@ -616,6 +619,34 @@ const updatedProduct = await commerce.product.update({
     name: '수정된 상품명',
     price: 15000
 })
+
+// 이미지 올리기 → 받은 주소를 images 에 넣는다 (외부 주소는 422 · 1521)
+const { urls } = await commerce.product.uploadImages(['./main.png', './sub.png'])
+
+// 옵션과 함께 등록 — options 는 목록 그대로 맞추는 전량 대체(빈 배열이면 옵션 해제)
+await commerce.product.create({
+    name: '셔츠',
+    display_price: 30000,
+    images: urls,
+    options: [
+        { keys: ['색상', '사이즈'], name: ['빨강', 'L'], price: 0, stock: 10, sku: 'SHIRT-R-L' },
+        { keys: ['색상', '사이즈'], name: ['파랑', 'L'], price: 1000, stock: 5, sku: 'SHIRT-B-L' }
+    ]
+})
+
+// 재고 — 기존 옵션 재고는 상품 수정이 아니라 여기서 바꾼다
+const stock = await commerce.product.stock('PRODUCT_ID')
+await commerce.product.updateStock('PRODUCT_ID', {
+    items: [{ sku: 'SHIRT-R-L', quantity: -1 }, { product_option_id: 'OPTION_ID', stock: 20 }],
+    reason: '재고 실사'
+})
+
+// 운영자 목록 · 상세(view=all) — 숨김 · 판매중지 · 임시저장 상품까지 (user:product_status 권한 필요)
+await commerce.product.operatorList({ status_sale: false, save_status: 'draft', sort: 'stock' })
+await commerce.product.operatorDetail('PRODUCT_ID')
+
+// 상품 CSV 내려받기 — 운영자 목록과 같은 조건, 한 쪽 최대 500건
+const csv = await commerce.product.export({ keyword: '셔츠', page: 1, limit: 500 })
 ```
 
 ### 10-4. 주문 관리
@@ -629,7 +660,82 @@ const order = await commerce.order.detail('ORDER_ID')
 
 // 월별 주문 조회
 const monthOrders = await commerce.order.month('USER_GROUP_ID', '2024-12')
+
+// 배송 진행 · 클레임 상태 · 배송 여부로 거르기
+await commerce.order.list({ progress_status: [0, 1], use_delivery: true })
+
+// 주문 CSV 내려받기 (몰 전체 · supervisor:order_list) — 한 쪽 최대 500건
+let page = 1
+while (page) {
+    const csv = await commerce.order.export({ search_date_from: '2026-12-01', page, limit: 500 })
+    // csv.body = CSV 원문(UTF-8 BOM), csv.headers['x-total-count'] = 전체 건수
+    page = csv.headers?.['x-next-page'] ? Number(csv.headers['x-next-page']) : 0
+}
+
+// 결제일 기준 매출 · 주문 통계 (supervisor:order_list)
+await commerce.order.summary({ from: '2026-12-01', to: '2026-12-31', unit: 'day' })
+
+// 택배사 코드 목록 → 여러 주문 발송처리(줄별 결과, 한 번에 100줄)
+const { list: companies } = await commerce.order.deliveryCompanies(true)
+const result = await commerce.order.updatePurchasesBulk([
+    { order_purchase_number: 'P-1', status: 4, delivery_company_code: companies[0].code, tracking_number: '123456789' }
+])
+// result.success_count · result.failure_count · result.list[].error_code
 ```
+
+#### 10-4-1. 반품 · 교환
+
+판매자 처리는 `Bootpay-Role: supervisor`, 구매자 대신 부르는 신청 · 철회 · 미리보기는 회원(`user_id` 또는 `user_jwt`)을 정해 `user` 로 보냅니다.
+`operator` 를 넘기면 처리한 직원이 `Bootpay-Operator` 헤더로 기록됩니다(권한 근거가 아니라 기록용).
+
+```javascript
+// 목록 · 한 건 — 회원을 안 정하면 몰 전체(supervisor:order_claim_list)
+const claims = await commerce.orderClaim.list({ type: 'return', status: ['requested'], page: 1, limit: 20 })
+const claim = await commerce.orderClaim.detail('CLAIM_ID')
+
+// 판매자 처리
+await commerce.orderClaim.approve('CLAIM_ID', { carrier_code: 'kr.cjlogistics', tracking_number: '123', operator: '홍길동' })
+await commerce.orderClaim.reject('CLAIM_ID', { reason: '사용 흔적' })
+await commerce.orderClaim.pickup('CLAIM_ID', { carrier_code: 'kr.cjlogistics', tracking_number: '123' })
+await commerce.orderClaim.received('CLAIM_ID', { received_at: '2026-12-03' })
+await commerce.orderClaim.calculate({ claim_id: 'CLAIM_ID', deduction_amount: 3000 }) // 환불 미리보기
+await commerce.orderClaim.refund('CLAIM_ID', { waive_return_fee: true })              // 조정 3종: deduction_amount · waive_return_fee · final_amount
+await commerce.orderClaim.complete('CLAIM_ID')
+await commerce.orderClaim.redeliver('CLAIM_ID', { carrier_code: 'kr.cjlogistics', tracking_number: '456' }) // 교환 재배송
+
+// 구매자 대신 (회원 필수)
+await commerce.orderClaim.calculate({ user_id: 'USER_ID', order_number: 'ORDER_NUMBER', type: 'return', products: [{ product_id: 'P', product_option_id: 'O', quantity: 1 }] })
+await commerce.orderClaim.request({ user_id: 'USER_ID', type: 'return', order_number: 'ORDER_NUMBER', reason_key: 'change_mind', products: [{ product_id: 'P', product_option_id: 'O', quantity: 1 }] })
+await commerce.orderClaim.withdraw('CLAIM_ID', { user_id: 'USER_ID' })
+```
+
+- 다른 요청이 먼저 상태를 바꿨으면 400 `CLAIM_ALREADY_PROCESSED`(11463) 입니다. 다시 조회한 뒤 처리하세요.
+- 그 밖의 오류: `CLAIM_NOT_FOUND`(11460, 404) · `CLAIM_TYPE_INVALID`(11461) · `CLAIM_ACTION_NOT_SUPPORTED`(11462) · `ORDER_REFUND_OVERRIDE_INVALID`(3824, 차감액과 최종 금액을 함께 보냄).
+- 주문 취소 요청 목록(`orderCancel.list`)도 주문을 정하지 않으면 몰 전체 목록이 됩니다 — `status` · `search_date_from/to` · `page` · `limit`, 권한 `supervisor:order_cancel_request_history_list`. `orderCancel.approve` · `reject` 도 `operator` 를 받습니다.
+
+#### 10-4-2. 커머스 웹훅 (서명)
+
+주문 접수 · 결제 · 배송 · 반품/교환을 서명(HMAC-SHA256)을 붙여 받는 주소입니다. 옛 주문 · 구독 웹훅과 따로 나갑니다.
+이벤트: `order.created`(500) · `order.paid`(501) · `shipment.updated`(510) · `claim.requested`(520) · `claim.updated`(521).
+
+```javascript
+await commerce.webhook.updateCommerceSetting({ url: 'https://example.com/bootpay/commerce', events: ['order.paid', 'claim.requested'], enabled: true })
+const setting = await commerce.webhook.commerceSetting()       // 비밀값은 앞부분만
+const { secret } = await commerce.webhook.rotateCommerceSecret() // 재발급
+await commerce.webhook.revealCommerceSecret()                   // 바꾸지 않고 지금 값 보기
+await commerce.webhook.sendCommerceTest('order.paid')            // 본문에 test: true
+await commerce.webhook.commerceDeliveries({ page: 1, per: 20 })  // 전송 내역
+```
+
+#### 10-4-3. 동작 변경 안내 (커머스 API)
+
+서버 SDK 는 항상 비밀 키(Basic) 로 부르므로 아래 중 공개 `client_key` 항목은 영향이 없습니다. 브라우저 · 앱에서 직접 부르는 쪽을 확인하세요.
+
+- 공개 `client_key` 로 부르는 주문 목록 · 상세 · 월별 조회(`GET /v1/orders` · `/v1/orders/:id` · `/v1/orders/month`)는 회원 JWT(`Bootpay-User-JWT`)가 있어야 합니다. 없으면 403. 몰 전체 주문은 가맹점 서버(비밀 키)로만 봅니다.
+- 상품 등록 · 수정의 `images` 는 이 몰 저장소 주소(`product.uploadImages` 응답)이거나 그 상품에 이미 저장된 주소만 받습니다. 외부 주소는 422 `PRODUCT_IMAGE_URL_NOT_ALLOWED`(1521).
+- 가입 이메일 인증 조회 · 확인(`/v1/users/authenticate`)은 키에 `user:user_create` 권한이 있어야 합니다.
+- `GET /v1/projects/me` 는 몰 설정 조회 권한(`supervisor:mall_setting_detail`)이 없는 연동키에 방화벽 IP · 웹훅 주소 · OAuth 키를 비워 돌려줍니다.
+- 인가 정책(AuthPolicy) 위반은 `-53`(`API_POLICY_DENIED`) 입니다. 지금은 기록만 하는 모드라 요청을 막지 않습니다.
 
 ### 10-5. 정기구독 관리
 
@@ -822,6 +928,13 @@ const store = await commerce.store.getStore()
 
 // 가맹점 상세 정보
 const storeDetail = await commerce.store.getStoreDetail()
+
+// 몰이 게시한 이용약관 · 개인정보처리방침 / 쇼핑몰 화면 디자인 값 (운영 중이 아닌 몰은 422 MALL_INACTIVE)
+const { list: policies } = await commerce.store.policies()
+const design = await commerce.store.design()
+
+// 회원 운영자 메모 · 태그 ("" · [] 은 지우기)
+await commerce.user.memo('USER_ID', { memo: '배송 전 연락', tags: ['vip'] })
 ```
 
 ### 10-10. 알림톡 (카카오 알림톡)

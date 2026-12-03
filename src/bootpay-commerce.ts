@@ -10,6 +10,7 @@ import { ProductModule } from './lib/commerce/modules/product'
 import { InvoiceModule } from './lib/commerce/modules/invoice'
 import { OrderModule } from './lib/commerce/modules/order'
 import { OrderCancelModule } from './lib/commerce/modules/order-cancel'
+import { OrderClaimModule } from './lib/commerce/modules/order-claim'
 import { OrderSubscriptionModule } from './lib/commerce/modules/order-subscription'
 import { OrderSubscriptionBillModule } from './lib/commerce/modules/order-subscription-bill'
 import { OrderSubscriptionAdjustmentModule } from './lib/commerce/modules/order-subscription-adjustment'
@@ -48,6 +49,7 @@ export class BootpayCommerce extends BootpayCommerceResource {
     public invoice!: InvoiceModule
     public order!: OrderModule
     public orderCancel!: OrderCancelModule
+    public orderClaim!: OrderClaimModule
     public orderSubscription!: OrderSubscriptionModule
     public orderSubscriptionBill!: OrderSubscriptionBillModule
     public orderSubscriptionAdjustment!: OrderSubscriptionAdjustmentModule
@@ -89,6 +91,7 @@ export class BootpayCommerce extends BootpayCommerceResource {
         this.invoice = new InvoiceModule(this)
         this.order = new OrderModule(this)
         this.orderCancel = new OrderCancelModule(this)
+        this.orderClaim = new OrderClaimModule(this)
         this.orderSubscription = new OrderSubscriptionModule(this)
         this.orderSubscriptionBill = new OrderSubscriptionBillModule(this)
         this.orderSubscriptionAdjustment = new OrderSubscriptionAdjustmentModule(this)

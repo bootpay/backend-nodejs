@@ -37,6 +37,28 @@ export class StoreModule {
     }
 
     /**
+     * 몰이 게시한 이용약관 · 개인정보처리방침
+     * GET /v1/store/policies → { list }
+     * 운영 중이 아닌 몰은 422 MALL_INACTIVE(4501).
+     */
+    async policies(idempotencyKey?: string): Promise<BootpayCommerceResponse<{ list: any[] }>> {
+        return this.bootpay.get<{ list: any[] }>('store/policies', {
+            headers: this.storeHeaders(idempotencyKey)
+        })
+    }
+
+    /**
+     * 쇼핑몰 화면 디자인 값 — 테마 · 강조색 · 글자 크기 · 모서리 · 상세 테마 (손님 화면용)
+     * GET /v1/store/design
+     * 운영 중이 아닌 몰은 422 MALL_INACTIVE(4501).
+     */
+    async design(idempotencyKey?: string): Promise<BootpayCommerceResponse<any>> {
+        return this.bootpay.get<any>('store/design', {
+            headers: this.storeHeaders(idempotencyKey)
+        })
+    }
+
+    /**
      * 가맹점 정보 조회 요청 헤더
      * Idempotency-Key 는 미지정시 매 호출마다 생성된다.
      */
